@@ -3,14 +3,18 @@ package io.github.sayanth_ranjith.hotshelf;
 import io.github.sayanth_ranjith.hotshelf.cache.LocalCache;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyFactory;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
+import io.github.sayanth_ranjith.hotshelf.eviction.NoEvictionPolicy;
+import io.github.sayanth_ranjith.hotshelf.expiry.Ticker;
 
+import java.time.Duration;
 import java.util.Objects;
 
 /**
  * Configures and creates a {@link Cache}. Get one from {@link Hotshelf#builder()}.
  * <p>
  * With no options set, {@link #build()} returns an unbounded cache. Setting {@link #maximumSize} bounds it, and the
- * eviction policy defaults to {@link EvictionPolicyType#LRU}.
+ * eviction policy defaults to {@link EvictionPolicyType#LRU}. Entries never expire unless {@link #expireAfterWrite}
+ * is set. Size and TTL are independent limits: use either, both or neither.
  * <p>
  * A builder can be reused: every {@link #build()} returns a new, independent cache. Not thread-safe.
  *
@@ -20,9 +24,12 @@ import java.util.Objects;
 public final class HotshelfBuilder<K, V> {
 
 	private static final long NOT_SET = 0;
+	private static final Duration MAX_NANOS = Duration.ofNanos(Long.MAX_VALUE);
 
 	private long maximumSize = NOT_SET;
 	private EvictionPolicyType evictionPolicy;
+	private long ttlNanos = LocalCache.NO_TTL;
+	private Ticker ticker = Ticker.system();
 
 	HotshelfBuilder() {
 	}
@@ -51,6 +58,35 @@ public final class HotshelfBuilder<K, V> {
 	}
 
 	/**
+	 * Expires each entry once {@code duration} has passed since it was last written. Expiry is lazy: an expired entry
+	 * is removed when it is next read. A duration too large to count in nanoseconds (about 292 years) means
+	 * "never expires".
+	 *
+	 * @throws NullPointerException     if {@code duration} is null
+	 * @throws IllegalArgumentException if {@code duration} is zero or negative
+	 */
+	public HotshelfBuilder<K, V> expireAfterWrite(Duration duration) {
+		Objects.requireNonNull(duration, "duration");
+		if (duration.isZero() || duration.isNegative()) {
+			throw new IllegalArgumentException("expireAfterWrite must be positive: " + duration);
+		}
+		// Duration.toNanos() throws above Long.MAX_VALUE nanos, so clamp first.
+		this.ttlNanos = duration.compareTo(MAX_NANOS) >= 0 ? LocalCache.NO_TTL : duration.toNanos();
+		return this;
+	}
+
+	/**
+	 * Sets the source of time used for expiry. Defaults to {@link Ticker#system()}. Tests can pass a fake ticker and
+	 * move time by hand instead of sleeping.
+	 *
+	 * @throws NullPointerException if {@code ticker} is null
+	 */
+	public HotshelfBuilder<K, V> ticker(Ticker ticker) {
+		this.ticker = Objects.requireNonNull(ticker, "ticker");
+		return this;
+	}
+
+	/**
 	 * Creates a new cache with the options set so far.
 	 *
 	 * @throws IllegalStateException if an eviction policy was set without a maximum size
@@ -60,10 +96,10 @@ public final class HotshelfBuilder<K, V> {
 			if (evictionPolicy != null) {
 				throw new IllegalStateException("evictionPolicy requires maximumSize: an unbounded cache never evicts");
 			}
-			return new LocalCache<>();
+			return new LocalCache<>(Long.MAX_VALUE, new NoEvictionPolicy<>(), ttlNanos, ticker);
 		}
 		EvictionPolicyType type = evictionPolicy != null ? evictionPolicy : EvictionPolicyType.LRU;
-		return new LocalCache<>(maximumSize, EvictionPolicyFactory.create(type));
+		return new LocalCache<>(maximumSize, EvictionPolicyFactory.create(type), ttlNanos, ticker);
 	}
 
 }

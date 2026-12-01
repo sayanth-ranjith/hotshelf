@@ -7,10 +7,13 @@ import io.github.sayanth_ranjith.hotshelf.Cache;
 import io.github.sayanth_ranjith.hotshelf.Hotshelf;
 import io.github.sayanth_ranjith.hotshelf.HotshelfBuilder;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
+import io.github.sayanth_ranjith.hotshelf.expiry.FakeTicker;
+import io.github.sayanth_ranjith.hotshelf.expiry.Ticker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,8 +31,8 @@ import java.util.Optional;
  * <li>{@code LocalCache.evictOne} and {@code LruEvictionPolicy.victim} - who gets dropped and why</li>
  * <li>{@code LruEvictionPolicy.recordAccess} - watch the key move to the end of the {@code order} map</li>
  * </ul>
- * Not covered yet because it isn't wired into the builder: TTL ({@code expireAfterWrite}, iteration 03),
- * thread safety (04), stats (05) and {@code get(key, loader)} (06).
+ * Section 8 covers the {@link Ticker} that TTL reads time through, and section 9 shows TTL through the builder.
+ * Not covered yet because it isn't built: thread safety (04), stats (05) and {@code get(key, loader)} (06).
  */
 @DisplayName("hotshelf feature tour")
 class FeatureTourTest {
@@ -488,6 +491,143 @@ class FeatureTourTest {
 			assertThat(repository.reads).isEqualTo(readsBeforeGhost + 2);
 
 			assertThat(catalog.hitRate()).isBetween(0.0, 1.0);
+		}
+
+	}
+
+	@Nested
+	@DisplayName("8. Time is a dependency: the Ticker (groundwork for TTL)")
+	class Time {
+
+		@Test
+		@DisplayName("Ticker.system() reads System.nanoTime: it never goes backwards")
+		void systemTicker() {
+			Ticker ticker = Ticker.system();
+
+			long first = ticker.read();
+			long second = ticker.read();
+
+			assertThat(second - first).isNotNegative(); // compare differences, never absolute values
+		}
+
+		@Test
+		@DisplayName("FakeTicker: a test moves time by hand, so '10 minutes later' takes no real time")
+		void fakeTicker() {
+			FakeTicker ticker = new FakeTicker();
+			long writtenAt = ticker.read();
+
+			ticker.advance(Duration.ofMinutes(10));
+
+			assertThat(ticker.read() - writtenAt).isEqualTo(Duration.ofMinutes(10).toNanos());
+			assertThatThrownBy(() -> ticker.advance(Duration.ofSeconds(-1)))
+					.isInstanceOf(IllegalArgumentException.class); // time never goes backwards
+		}
+
+		@Test
+		@DisplayName("Ticker is a functional interface: any 'source of nanos' plugs in")
+		void lambdaTicker() {
+			long[] now = {1_000};
+			Ticker ticker = () -> now[0];
+
+			now[0] += 500;
+
+			assertThat(ticker.read()).isEqualTo(1_500);
+		}
+
+		@Test
+		@DisplayName("why TTL checks use 'now - writeTime >= ttl' and not 'now >= writeTime + ttl'")
+		void overflowSafeComparison() {
+			// A "never expires" TTL (huge Durations get clamped to Long.MAX_VALUE nanos).
+			long ttl = Long.MAX_VALUE;
+			long writeTime = 1_000;
+			long now = 2_000;
+
+			assertThat(now - writeTime >= ttl).isFalse(); // correct: 1000ns passed, still alive
+			assertThat(now >= writeTime + ttl).isTrue(); // wrong: writeTime + ttl overflowed to negative
+
+			// The subtraction also stays right when nanoTime itself wraps (its origin is arbitrary).
+			long nearWrap = Long.MAX_VALUE - 10;
+			long fiftyNanosLater = nearWrap + 50;
+			assertThat(fiftyNanosLater).isNegative();
+			assertThat(fiftyNanosLater - nearWrap).isEqualTo(50);
+		}
+
+	}
+
+	@Nested
+	@DisplayName("9. TTL in action: expireAfterWrite")
+	class Ttl {
+
+		@Test
+		@DisplayName("an entry lives for exactly its TTL, then reads as a miss")
+		void expiresAfterTtl() {
+			FakeTicker ticker = new FakeTicker();
+			Cache<String, Product> cache = Hotshelf.<String, Product>builder()
+					.expireAfterWrite(Duration.ofMinutes(10))
+					.ticker(ticker) // our own fake clock: no sleeping
+					.build();
+			cache.put("SKU-1", new Product("SKU-1", "Kettle", 2_999));
+
+			ticker.advance(Duration.ofMinutes(9));
+			assertThat(cache.get("SKU-1")).isPresent(); // 9 minutes old: still fresh
+
+			ticker.advance(Duration.ofMinutes(1));
+			assertThat(cache.get("SKU-1")).isEmpty(); // 10 minutes old: expired, go back to the source
+		}
+
+		@Test
+		@DisplayName("writing again restarts the clock for that key")
+		void overwriteRestartsTtl() {
+			FakeTicker ticker = new FakeTicker();
+			Cache<String, String> cache = Hotshelf.<String, String>builder()
+					.expireAfterWrite(Duration.ofMinutes(10))
+					.ticker(ticker)
+					.build();
+			cache.put("price", "29.99");
+
+			ticker.advance(Duration.ofMinutes(8));
+			cache.put("price", "24.99"); // a fresh value gets a fresh 10 minutes
+			ticker.advance(Duration.ofMinutes(8));
+
+			assertThat(cache.get("price")).contains("24.99");
+		}
+
+		@Test
+		@DisplayName("lazy expiry: size() still counts a dead entry until someone reads it")
+		void lazyExpiryAndSize() {
+			FakeTicker ticker = new FakeTicker();
+			Cache<String, String> cache = Hotshelf.<String, String>builder()
+					.expireAfterWrite(Duration.ofMinutes(10))
+					.ticker(ticker)
+					.build();
+			cache.put("a", "1");
+			ticker.advance(Duration.ofHours(1));
+
+			assertThat(cache.size()).isEqualTo(1); // nobody has read it, so nobody noticed it expired
+
+			cache.get("a"); // the read finds it expired and removes it
+
+			assertThat(cache.size()).isZero();
+		}
+
+		@Test
+		@DisplayName("size and TTL together: whichever limit is hit first removes the entry")
+		void sizeAndTtlTogether() {
+			FakeTicker ticker = new FakeTicker();
+			Cache<String, String> cache = Hotshelf.<String, String>builder()
+					.maximumSize(2)
+					.expireAfterWrite(Duration.ofMinutes(10))
+					.ticker(ticker)
+					.build();
+
+			cache.put("a", "1");
+			cache.put("b", "2");
+			cache.put("c", "3"); // size limit: LRU drops "a"
+			assertThat(cache.get("a")).isEmpty();
+
+			ticker.advance(Duration.ofMinutes(10)); // TTL limit: "b" and "c" are now too old
+			assertThat(cache.get("b")).isEmpty();
+			assertThat(cache.get("c")).isEmpty();
 		}
 
 	}
