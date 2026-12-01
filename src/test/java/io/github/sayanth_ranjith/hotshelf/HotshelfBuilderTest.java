@@ -6,9 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
+import io.github.sayanth_ranjith.hotshelf.expiry.FakeTicker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.time.Duration;
 
 /**
  * Builder options and validation, tested only through the public API.
@@ -94,6 +97,77 @@ class HotshelfBuilderTest {
 			cache.put("k" + i, "v");
 			assertThat(cache.size()).isLessThanOrEqualTo(5);
 		}
+	}
+
+	// --- TTL validation ---
+
+	@Test
+	void expireAfterWriteRejectsNull() {
+		assertThatNullPointerException().isThrownBy(() -> builder.expireAfterWrite(null)).withMessage("duration");
+	}
+
+	@ParameterizedTest
+	@ValueSource(longs = {0, -1})
+	void expireAfterWriteRejectsZeroAndNegative(long nanos) {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> builder.expireAfterWrite(Duration.ofNanos(nanos)))
+				.withMessageContaining("expireAfterWrite must be positive");
+	}
+
+	@Test
+	void hugeExpireAfterWriteIsClampedToNeverExpires() {
+		FakeTicker ticker = new FakeTicker();
+		Cache<String, String> cache = builder.expireAfterWrite(Duration.ofDays(365L * 1000)).ticker(ticker).build();
+		cache.put("a", "1");
+
+		ticker.advance(Duration.ofDays(365L * 200));
+
+		assertThat(cache.get("a")).contains("1");
+	}
+
+	@Test
+	void tickerRejectsNull() {
+		assertThatNullPointerException().isThrownBy(() -> builder.ticker(null)).withMessage("ticker");
+	}
+
+	// --- TTL end to end ---
+
+	@Test
+	void boundedCacheWithTtlExpiresEntries() {
+		FakeTicker ticker = new FakeTicker();
+		Cache<String, String> cache = builder.maximumSize(10)
+				.expireAfterWrite(Duration.ofMinutes(10))
+				.ticker(ticker)
+				.build();
+		cache.put("a", "1");
+
+		ticker.advance(Duration.ofMinutes(10));
+
+		assertThat(cache.get("a")).isEmpty();
+	}
+
+	@Test
+	void unboundedCacheWithTtlExpiresEntries() {
+		FakeTicker ticker = new FakeTicker();
+		Cache<String, String> cache = builder.expireAfterWrite(Duration.ofMinutes(10)).ticker(ticker).build();
+		cache.put("a", "1");
+
+		ticker.advance(Duration.ofMinutes(9));
+		assertThat(cache.get("a")).contains("1");
+
+		ticker.advance(Duration.ofMinutes(1));
+		assertThat(cache.get("a")).isEmpty();
+	}
+
+	@Test
+	void withoutExpireAfterWriteEntriesNeverExpire() {
+		FakeTicker ticker = new FakeTicker();
+		Cache<String, String> cache = builder.maximumSize(10).ticker(ticker).build();
+		cache.put("a", "1");
+
+		ticker.advance(Duration.ofDays(365L * 100));
+
+		assertThat(cache.get("a")).contains("1");
 	}
 
 }

@@ -72,7 +72,7 @@ CacheStats stats = users.stats();   // hits, misses, hitRate, evictions
 - [ ] `Cache<K, V>` interface: `get`, `put`, `remove`, `clear`, `size`
 - [ ] **LRU eviction** in O(1) using a `HashMap` plus a doubly linked list
 - [ ] **Max size** limit
-- [ ] **TTL expiry** (`expireAfterWrite`), lazy on read
+- [x] **TTL expiry** (`expireAfterWrite`), lazy on read
 - [ ] **Thread safety** with a lock-based decorator (and why a read/write lock doesn't help LRU, see [ADR-003](docs/decisions.md))
 - [ ] **Loading cache**: `get(key, loader)` with stampede protection
 - [ ] **Stats**: hits, misses, hit rate, evictions

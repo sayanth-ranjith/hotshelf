@@ -45,6 +45,9 @@ public interface Cache<K, V> {
 
 	/**
 	 * Returns the number of entries currently stored.
+	 * <p>
+	 * This may include entries that have expired but have not been removed yet, so it is an upper bound on the
+	 * number of entries {@link #get} would return.
 	 */
 	int size();
 

@@ -50,11 +50,12 @@ shipping working code. So:
 
 ## Current state vs target architecture
 
-**Today** (iteration 02, ADR-009) hotshelf is a **library**: one Maven module whose parent is `spring-boot-starter-parent`
+**Today** (iteration 03, ADR-009) hotshelf is a **library**: one Maven module whose parent is `spring-boot-starter-parent`
 (Spring Boot 4.1), built as a plain jar with **zero runtime dependencies**. `spring-boot-starter` and `spring-boot-starter-test`
 (JUnit 5, AssertJ) are test-scoped. No `module-info.java`, no `spring-boot-maven-plugin`.
-`Cache`, `Hotshelf.builder()`, `LocalCache`, the `EvictionPolicy` Strategy with LRU, and an example `Cache` bean
-in the test-only `demo.DemoApplication` exist. Check `git log` and the README roadmap checkboxes to see which iterations have landed.
+`Cache`, `Hotshelf.builder()`, `LocalCache`, the `EvictionPolicy` Strategy with LRU, lazy `expireAfterWrite` TTL
+(`CacheEntry` record, `expiry.Ticker`, a public `ticker(Ticker)` on the builder, `FakeTicker` in test sources), and an
+example `Cache` bean in the test-only `demo.DemoApplication` exist. Check `git log` and the README roadmap checkboxes to see which iterations have landed.
 
 **Target v1 design.** Each piece arrives in the iteration shown and is described in `docs/iterations/`:
 - `Cache<K, V>` is the public interface (01). `cache.LocalCache` is the single-threaded implementation.

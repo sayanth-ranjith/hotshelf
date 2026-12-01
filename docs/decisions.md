@@ -174,3 +174,33 @@ Spring-based Java project that is still a **library** other applications depend 
 **Consequences.** Classes used across packages (`LocalCache`, `NoEvictionPolicy`, `EvictionPolicyFactory`) are `public`.
 "Use `Hotshelf.builder()` and the `Cache` interface" is a convention, not compiler-enforced. The roadmap's v3 Spring
 integration grows inside this module (optional dependency + auto-configuration) instead of a separate starter.
+
+---
+
+## ADR-010: `size()` counts expired entries that haven't been removed yet
+**Status:** Accepted (iteration 03)
+
+**Context.** Expiry is lazy: an expired entry stays in the map until a `get` finds it. So what should `size()` return
+while dead entries are still stored?
+
+**Decision.** Count them. `size()` stays O(1) and is documented on the `Cache` interface as an upper bound on the number
+of entries `get` would return. Caffeine does the same and names its method `estimatedSize()`.
+
+**Rejected.** *Scan and purge on every `size()` call.* Exact, but O(n), and a method that looks like a read would modify the cache.
+
+**Consequences.** The promise is on the interface, so every implementation (including `ConcurrentCache` in iteration 04)
+makes it too, which keeps them substitutable (LSP). An exact count arrives with the background sweeper in iteration 10.
+
+---
+
+## ADR-011: A TTL too large for `long` nanoseconds means "never expires"
+**Status:** Accepted (iteration 03)
+
+**Context.** `Duration.toNanos()` throws `ArithmeticException` above `Long.MAX_VALUE` nanoseconds (about 292 years).
+
+**Decision.** `expireAfterWrite` clamps such durations to `Long.MAX_VALUE`, which is `LocalCache.NO_TTL`. Caffeine does the same.
+
+**Rejected.** *Throw `IllegalArgumentException`.* Someone writing "1000 years" means "basically forever", not "crash".
+
+**Consequences.** A clamped TTL behaves exactly like no TTL, including skipping the ticker read on `get`. The expiry
+check `now - writeTime >= ttl` subtracts instead of adding, so `Long.MAX_VALUE` can never overflow it.
