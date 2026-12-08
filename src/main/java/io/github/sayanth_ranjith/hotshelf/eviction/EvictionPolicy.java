@@ -9,7 +9,7 @@ import java.util.Optional;
  * never values. It does not remove anything from the cache itself: the cache asks for a victim, removes that entry,
  * then calls {@link #recordRemoval}.
  * <p>
- * Implementations are not thread-safe. The owning cache guards them.
+ * Implementations are not thread-safe. They are guarded by the same lock as the cache that owns them.
  *
  * @param <K> key type
  */

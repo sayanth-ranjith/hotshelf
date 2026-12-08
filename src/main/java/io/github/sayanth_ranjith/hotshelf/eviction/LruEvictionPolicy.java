@@ -12,7 +12,7 @@ import java.util.Optional;
  * first key in iteration order is always the least recently used one. All operations are O(1).
  * Only the keys matter; the map's values are a placeholder.
  * <p>
- * Not thread-safe; the owning cache guards it.
+ * Not thread-safe; guarded by the same lock as the cache that owns it.
  */
 final class LruEvictionPolicy<K> implements EvictionPolicy<K> {
 
