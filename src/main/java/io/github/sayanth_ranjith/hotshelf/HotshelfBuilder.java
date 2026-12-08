@@ -1,5 +1,6 @@
 package io.github.sayanth_ranjith.hotshelf;
 
+import io.github.sayanth_ranjith.hotshelf.cache.ConcurrentCache;
 import io.github.sayanth_ranjith.hotshelf.cache.LocalCache;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyFactory;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
@@ -16,7 +17,9 @@ import java.util.Objects;
  * eviction policy defaults to {@link EvictionPolicyType#LRU}. Entries never expire unless {@link #expireAfterWrite}
  * is set. Size and TTL are independent limits: use either, both or neither.
  * <p>
- * A builder can be reused: every {@link #build()} returns a new, independent cache. Not thread-safe.
+ * Every cache it builds is thread-safe. The builder itself is not.
+ * <p>
+ * A builder can be reused: every {@link #build()} returns a new, independent cache.
  *
  * @param <K> the key type
  * @param <V> the value type
@@ -77,7 +80,7 @@ public final class HotshelfBuilder<K, V> {
 
 	/**
 	 * Sets the source of time used for expiry. Defaults to {@link Ticker#system()}. Tests can pass a fake ticker and
-	 * move time by hand instead of sleeping.
+	 * move time by hand instead of sleeping. If the cache is shared between threads, the ticker must be thread-safe.
 	 *
 	 * @throws NullPointerException if {@code ticker} is null
 	 */
@@ -87,11 +90,15 @@ public final class HotshelfBuilder<K, V> {
 	}
 
 	/**
-	 * Creates a new cache with the options set so far.
+	 * Creates a new thread-safe cache with the options set so far.
 	 *
 	 * @throws IllegalStateException if an eviction policy was set without a maximum size
 	 */
 	public Cache<K, V> build() {
+		return new ConcurrentCache<>(buildLocalCache());
+	}
+
+	private LocalCache<K, V> buildLocalCache() {
 		if (maximumSize == NOT_SET) {
 			if (evictionPolicy != null) {
 				throw new IllegalStateException("evictionPolicy requires maximumSize: an unbounded cache never evicts");
