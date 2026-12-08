@@ -50,10 +50,10 @@ shipping working code. So:
 
 ## Current state vs target architecture
 
-**Today** (iteration 03, ADR-009) hotshelf is a **library**: one Maven module whose parent is `spring-boot-starter-parent`
+**Today** (iteration 04, ADR-009) hotshelf is a **library**: one Maven module whose parent is `spring-boot-starter-parent`
 (Spring Boot 4.1), built as a plain jar with **zero runtime dependencies**. `spring-boot-starter` and `spring-boot-starter-test`
 (JUnit 5, AssertJ) are test-scoped. No `module-info.java`, no `spring-boot-maven-plugin`.
-`Cache`, `Hotshelf.builder()`, `LocalCache`, the `EvictionPolicy` Strategy with LRU, lazy `expireAfterWrite` TTL
+`Cache`, `Hotshelf.builder()` (always returns a thread-safe `ConcurrentCache` around a `LocalCache`), the `EvictionPolicy` Strategy with LRU, lazy `expireAfterWrite` TTL
 (`CacheEntry` record, `expiry.Ticker`, a public `ticker(Ticker)` on the builder, `FakeTicker` in test sources), and an
 example `Cache` bean in the test-only `demo.DemoApplication` exist. Check `git log` and the README roadmap checkboxes to see which iterations have landed.
 
@@ -75,7 +75,7 @@ example `Cache` bean in the test-only `demo.DemoApplication` exist. Check `git l
 
 - Root package: `io.github.sayanth_ranjith.hotshelf`. Packages are grouped by concern (ADR-009):
   - root: the API (`Cache`, `Hotshelf`, `HotshelfBuilder`)
-  - `cache`: cache implementations (`LocalCache`, later `ConcurrentCache`)
+  - `cache`: cache implementations (`LocalCache`, `ConcurrentCache`)
   - `eviction`: `EvictionPolicy`, its implementations, `EvictionPolicyType`, `EvictionPolicyFactory`
   - new concerns get their own package when they arrive (`expiry`, `stats`, ...)
   - Package names are all lowercase; the hyphen in the GitHub name becomes `_` (`sayanth_ranjith`).
