@@ -11,7 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Single-threaded {@link Cache} backed by a {@link HashMap}, optionally bounded. Not thread-safe.
+ * Single-threaded {@link Cache} backed by a {@link HashMap}, optionally bounded. Not thread-safe: wrap it in a
+ * {@link ConcurrentCache} to share it between threads.
  * <p>
  * When a new key would push the size past {@code maximumSize}, the entry named by the {@link EvictionPolicy} is
  * evicted first. The map and the policy always track the same keys.

@@ -32,7 +32,8 @@ import java.util.Optional;
  * <li>{@code LruEvictionPolicy.recordAccess} - watch the key move to the end of the {@code order} map</li>
  * </ul>
  * Section 8 covers the {@link Ticker} that TTL reads time through, and section 9 shows TTL through the builder.
- * Not covered yet because it isn't built: thread safety (04), stats (05) and {@code get(key, loader)} (06).
+ * Thread safety (04) has its own tests: start with {@code LocalCacheRaceTest}, then {@code ConcurrentCacheTest}.
+ * Not covered yet because it isn't built: stats (05) and {@code get(key, loader)} (06).
  */
 @DisplayName("hotshelf feature tour")
 class FeatureTourTest {
@@ -262,7 +263,7 @@ class FeatureTourTest {
 			cache.put("b", "2");
 			cache.put("c", "3"); // a, b, c
 
-			cache.get("a"); // b, c, a   <- a read is a write to the LRU order (remember this for iteration 04)
+			cache.get("a"); // b, c, a   <- a read is a write to the LRU order (so get() needs the lock too)
 			cache.put("d", "4"); // evicts b -> c, a, d
 
 			assertThat(cache.get("a")).contains("1");
