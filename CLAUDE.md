@@ -50,11 +50,12 @@ shipping working code. So:
 
 ## Current state vs target architecture
 
-**Today** (iteration 04, ADR-009) hotshelf is a **library**: one Maven module whose parent is `spring-boot-starter-parent`
+**Today** (iteration 05, ADR-009) hotshelf is a **library**: one Maven module whose parent is `spring-boot-starter-parent`
 (Spring Boot 4.1), built as a plain jar with **zero runtime dependencies**. `spring-boot-starter` and `spring-boot-starter-test`
 (JUnit 5, AssertJ) are test-scoped. No `module-info.java`, no `spring-boot-maven-plugin`.
 `Cache`, `Hotshelf.builder()` (always returns a thread-safe `ConcurrentCache` around a `LocalCache`), the `EvictionPolicy` Strategy with LRU, lazy `expireAfterWrite` TTL
-(`CacheEntry` record, `expiry.Ticker`, a public `ticker(Ticker)` on the builder, `FakeTicker` in test sources), and an
+(`CacheEntry` record, `expiry.Ticker`, a public `ticker(Ticker)` on the builder, `FakeTicker` in test sources), opt-in stats
+(`recordStats()`, `Cache.stats()`, the `stats` package; an expired entry counts as a miss and an eviction, ADR-012), and an
 example `Cache` bean in the test-only `demo.DemoApplication` exist. Check `git log` and the README roadmap checkboxes to see which iterations have landed.
 
 **Target v1 design.** Each piece arrives in the iteration shown and is described in `docs/iterations/`:
@@ -77,7 +78,9 @@ example `Cache` bean in the test-only `demo.DemoApplication` exist. Check `git l
   - root: the API (`Cache`, `Hotshelf`, `HotshelfBuilder`)
   - `cache`: cache implementations (`LocalCache`, `ConcurrentCache`)
   - `eviction`: `EvictionPolicy`, its implementations, `EvictionPolicyType`, `EvictionPolicyFactory`
-  - new concerns get their own package when they arrive (`expiry`, `stats`, ...)
+  - `expiry`: `Ticker`
+  - `stats`: `CacheStats` (read by users), `StatsCounter` (written to by the cache)
+  - new concerns get their own package when they arrive
   - Package names are all lowercase; the hyphen in the GitHub name becomes `_` (`sayanth_ranjith`).
 - **It is a library**: no `main` class, no `@Configuration` or `@Component` in `src/main`, and no runtime dependency.
   Spring stays test-scoped until v3 adds auto-configuration with Spring as an `<optional>` dependency (ADR-009).

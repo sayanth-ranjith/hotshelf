@@ -1,6 +1,7 @@
 package io.github.sayanth_ranjith.hotshelf.cache;
 
 import io.github.sayanth_ranjith.hotshelf.Cache;
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -19,7 +20,7 @@ public final class ConcurrentCache<K, V> implements Cache<K, V> {
 
 	private final ReentrantLock lock = new ReentrantLock();
 
-	/** Guarded by {@link #lock}, including everything it owns: the map and the eviction policy. */
+	/** Guarded by {@link #lock}, including everything it owns: the map, the eviction policy and the stats counter. */
 	private final Cache<K, V> delegate;
 
 	public ConcurrentCache(Cache<K, V> delegate) {
@@ -75,6 +76,18 @@ public final class ConcurrentCache<K, V> implements Cache<K, V> {
 		lock.lock();
 		try {
 			return delegate.size();
+		}
+		finally {
+			lock.unlock();
+		}
+	}
+
+	/** Takes the lock so the counts agree with each other: no operation is ever half counted. */
+	@Override
+	public CacheStats stats() {
+		lock.lock();
+		try {
+			return delegate.stats();
 		}
 		finally {
 			lock.unlock();

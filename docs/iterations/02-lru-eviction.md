@@ -62,13 +62,13 @@ clearer and keeps the Strategy clean. If the iteration 07 benchmarks show it mat
 **Rejected:** `class LruCache extends LocalCache`. See "Why Strategy" in [design-principles.md](../design-principles.md).
 
 ## Definition of done
-- [ ] Inserting `max + 1` entries evicts the oldest untouched one.
-- [ ] `get` refreshes recency: put A, B, C (max 3), get A, put D → **B** is evicted, not A.
-- [ ] `put` on an existing key updates the value, refreshes recency and does **not** evict.
-- [ ] `remove` also removes the key from the policy, so no ghost nodes remain.
-- [ ] `size()` ≤ `maximumSize` after every operation.
-- [ ] Unit tests for `LruEvictionPolicy` on its own, plus `LocalCache` still passing the contract suite.
-- [ ] Builder rejects non-positive sizes.
+- [x] Inserting `max + 1` entries evicts the oldest untouched one.
+- [x] `get` refreshes recency: put A, B, C (max 3), get A, put D → **B** is evicted, not A.
+- [x] `put` on an existing key updates the value, refreshes recency and does **not** evict.
+- [x] `remove` also removes the key from the policy, so no ghost nodes remain.
+- [x] `size()` ≤ `maximumSize` after every operation.
+- [x] Unit tests for `LruEvictionPolicy` on its own, plus `LocalCache` still passing the contract suite.
+- [x] Builder rejects non-positive sizes.
 
 ## Pitfalls
 - Forgetting to update *both* the map and the list on every path. Most LRU bugs are a map and list that disagree.

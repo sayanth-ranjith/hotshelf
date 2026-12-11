@@ -25,7 +25,8 @@ class ConcurrentCacheTest extends CacheContractTest {
 		PUT(cache -> cache.put("c", "3")),
 		REMOVE(cache -> cache.remove("a")),
 		CLEAR(Cache::clear),
-		SIZE(Cache::size);
+		SIZE(Cache::size),
+		STATS(Cache::stats);
 
 		private final Consumer<Cache<String, String>> call;
 

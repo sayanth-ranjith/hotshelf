@@ -1,5 +1,7 @@
 package io.github.sayanth_ranjith.hotshelf;
 
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
+
 import java.util.Optional;
 
 /**
@@ -50,5 +52,11 @@ public interface Cache<K, V> {
 	 * number of entries {@link #get} would return.
 	 */
 	int size();
+
+	/**
+	 * Returns an immutable snapshot of the hits, misses and evictions so far. Only {@link #get} counts as a hit or a miss.
+	 * Every count is zero if the cache does not record stats.
+	 */
+	CacheStats stats();
 
 }
