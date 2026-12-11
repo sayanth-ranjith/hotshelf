@@ -75,7 +75,7 @@ CacheStats stats = users.stats();   // hits, misses, hitRate, evictions
 - [x] **TTL expiry** (`expireAfterWrite`), lazy on read
 - [x] **Thread safety** with a lock-based decorator (and why a read/write lock doesn't help LRU, see [ADR-003](docs/decisions.md))
 - [ ] **Loading cache**: `get(key, loader)` with stampede protection
-- [ ] **Stats**: hits, misses, hit rate, evictions
+- [x] **Stats**: hits, misses, hit rate, evictions
 - [x] Fluent **builder**
 - [ ] JUnit 5 test suite
 

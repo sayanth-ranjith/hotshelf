@@ -204,3 +204,24 @@ makes it too, which keeps them substitutable (LSP). An exact count arrives with 
 
 **Consequences.** A clamped TTL behaves exactly like no TTL, including skipping the ticker read on `get`. The expiry
 check `now - writeTime >= ttl` subtracts instead of adding, so `Long.MAX_VALUE` can never overflow it.
+
+---
+
+## ADR-012: An expired entry counts as a miss and as an eviction
+**Status:** Accepted (iteration 05)
+
+**Context.** When `get` finds an expired entry, the caller gets nothing, so it is a miss. But the cache also removes the
+entry. Does that count towards `evictionCount`, or is that only for entries dropped because the cache was full?
+
+**Decision.** It counts as both. An eviction is any removal the cache makes by itself, whether for size or for age.
+Removals the caller asks for (`remove`, `clear`, overwriting with `put`) are not evictions. Caffeine does the same.
+
+**Rejected.** *Count only size evictions.* `evictionCount` would then directly answer "is my cache too small?", but it
+would mean something different from what Caffeine users expect.
+
+**Consequences.**
+- With a TTL set, a high `evictionCount` alone doesn't mean the cache is too small. Telling the causes apart needs
+  `RemovalCause` (iteration 09).
+- Expiry is lazy, so an expired entry is counted when a read finds it, not when its time runs out. One that is
+  overwritten, removed or cleared first is never counted.
+- The background sweeper (iteration 10) will evict expired entries without a read: an eviction with no miss.
