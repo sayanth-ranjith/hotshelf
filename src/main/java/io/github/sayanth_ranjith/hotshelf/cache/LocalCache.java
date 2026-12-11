@@ -4,6 +4,8 @@ import io.github.sayanth_ranjith.hotshelf.Cache;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicy;
 import io.github.sayanth_ranjith.hotshelf.eviction.NoEvictionPolicy;
 import io.github.sayanth_ranjith.hotshelf.expiry.Ticker;
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
+import io.github.sayanth_ranjith.hotshelf.stats.StatsCounter;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -21,6 +23,9 @@ import java.util.Optional;
  * expires once {@code ttlNanos} have passed since that write. Expiry is lazy: an expired entry is removed when
  * {@link #get} finds it, so until then it still counts towards {@link #size()}.
  * <p>
+ * Hits, misses and evictions are reported to the injected {@link StatsCounter}. An expired entry found by {@link #get}
+ * counts as a miss and as an eviction.
+ * <p>
  * Applications get caches from {@link io.github.sayanth_ranjith.hotshelf.Hotshelf#builder()} and code against the
  * {@link Cache} interface, not this class.
  */
@@ -34,6 +39,7 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 	private final EvictionPolicy<K> policy;
 	private final long ttlNanos;
 	private final Ticker ticker;
+	private final StatsCounter stats;
 
 	/** An unbounded cache. Nothing is ever evicted, so no keys are tracked. */
 	public LocalCache() {
@@ -44,10 +50,15 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 		this(maximumSize, policy, NO_TTL, Ticker.system());
 	}
 
+	/** A cache that does not record stats. */
+	public LocalCache(long maximumSize, EvictionPolicy<K> policy, long ttlNanos, Ticker ticker) {
+		this(maximumSize, policy, ttlNanos, ticker, StatsCounter.disabled());
+	}
+
 	/**
 	 * @param ttlNanos how long an entry lives after it is written, or {@link #NO_TTL}
 	 */
-	public LocalCache(long maximumSize, EvictionPolicy<K> policy, long ttlNanos, Ticker ticker) {
+	public LocalCache(long maximumSize, EvictionPolicy<K> policy, long ttlNanos, Ticker ticker, StatsCounter stats) {
 		if (maximumSize <= 0) {
 			throw new IllegalArgumentException("maximumSize must be positive: " + maximumSize);
 		}
@@ -58,6 +69,7 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 		this.policy = Objects.requireNonNull(policy, "policy");
 		this.ttlNanos = ttlNanos;
 		this.ticker = Objects.requireNonNull(ticker, "ticker");
+		this.stats = Objects.requireNonNull(stats, "stats");
 	}
 
 	@Override
@@ -65,14 +77,18 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 		Objects.requireNonNull(key, "key");
 		CacheEntry<V> entry = entries.get(key);
 		if (entry == null) {
+			stats.recordMiss();
 			return Optional.empty();
 		}
 		if (ttlNanos != NO_TTL && isExpired(entry, ticker.read())) {
 			entries.remove(key);
 			policy.recordRemoval(key);
+			stats.recordEviction();
+			stats.recordMiss();
 			return Optional.empty();
 		}
 		policy.recordAccess(key);
+		stats.recordHit();
 		return Optional.of(entry.value());
 	}
 
@@ -112,6 +128,11 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 		return entries.size();
 	}
 
+	@Override
+	public CacheStats stats() {
+		return stats.snapshot();
+	}
+
 	// Subtract, never add: writeTime + ttl overflows when ttl is huge, and nanoTime itself may wrap.
 	private boolean isExpired(CacheEntry<V> entry, long now) {
 		return now - entry.writeTimeNanos() >= ttlNanos;
@@ -122,6 +143,7 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 				.orElseThrow(() -> new IllegalStateException("cache is full but the policy named no victim"));
 		entries.remove(victim);
 		policy.recordRemoval(victim);
+		stats.recordEviction();
 	}
 
 }

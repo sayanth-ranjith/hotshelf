@@ -6,6 +6,7 @@ import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyFactory;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
 import io.github.sayanth_ranjith.hotshelf.eviction.NoEvictionPolicy;
 import io.github.sayanth_ranjith.hotshelf.expiry.Ticker;
+import io.github.sayanth_ranjith.hotshelf.stats.StatsCounter;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -16,6 +17,7 @@ import java.util.Objects;
  * With no options set, {@link #build()} returns an unbounded cache. Setting {@link #maximumSize} bounds it, and the
  * eviction policy defaults to {@link EvictionPolicyType#LRU}. Entries never expire unless {@link #expireAfterWrite}
  * is set. Size and TTL are independent limits: use either, both or neither.
+ * Stats are off unless {@link #recordStats} is called.
  * <p>
  * Every cache it builds is thread-safe. The builder itself is not.
  * <p>
@@ -33,6 +35,7 @@ public final class HotshelfBuilder<K, V> {
 	private EvictionPolicyType evictionPolicy;
 	private long ttlNanos = LocalCache.NO_TTL;
 	private Ticker ticker = Ticker.system();
+	private boolean recordStats;
 
 	HotshelfBuilder() {
 	}
@@ -90,6 +93,15 @@ public final class HotshelfBuilder<K, V> {
 	}
 
 	/**
+	 * Counts hits, misses and evictions, readable through {@link Cache#stats()}. Off by default, because counting adds a
+	 * little work to every read. Each cache built gets its own counts.
+	 */
+	public HotshelfBuilder<K, V> recordStats() {
+		this.recordStats = true;
+		return this;
+	}
+
+	/**
 	 * Creates a new thread-safe cache with the options set so far.
 	 *
 	 * @throws IllegalStateException if an eviction policy was set without a maximum size
@@ -99,14 +111,15 @@ public final class HotshelfBuilder<K, V> {
 	}
 
 	private LocalCache<K, V> buildLocalCache() {
+		StatsCounter stats = recordStats ? StatsCounter.concurrent() : StatsCounter.disabled();
 		if (maximumSize == NOT_SET) {
 			if (evictionPolicy != null) {
 				throw new IllegalStateException("evictionPolicy requires maximumSize: an unbounded cache never evicts");
 			}
-			return new LocalCache<>(Long.MAX_VALUE, new NoEvictionPolicy<>(), ttlNanos, ticker);
+			return new LocalCache<>(Long.MAX_VALUE, new NoEvictionPolicy<>(), ttlNanos, ticker, stats);
 		}
 		EvictionPolicyType type = evictionPolicy != null ? evictionPolicy : EvictionPolicyType.LRU;
-		return new LocalCache<>(maximumSize, EvictionPolicyFactory.create(type), ttlNanos, ticker);
+		return new LocalCache<>(maximumSize, EvictionPolicyFactory.create(type), ttlNanos, ticker, stats);
 	}
 
 }

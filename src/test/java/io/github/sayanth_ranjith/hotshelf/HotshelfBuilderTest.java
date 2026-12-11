@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
 import io.github.sayanth_ranjith.hotshelf.expiry.FakeTicker;
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -168,6 +169,55 @@ class HotshelfBuilderTest {
 		ticker.advance(Duration.ofDays(365L * 100));
 
 		assertThat(cache.get("a")).contains("1");
+	}
+
+	// --- stats ---
+
+	@Test
+	void recordStatsCountsOnABoundedCache() {
+		Cache<String, String> cache = builder.maximumSize(1).recordStats().build();
+		cache.put("a", "1");
+		cache.put("b", "2");
+
+		cache.get("a");
+		cache.get("b");
+
+		assertThat(cache.stats()).isEqualTo(new CacheStats(1, 1, 1));
+	}
+
+	@Test
+	void recordStatsCountsOnAnUnboundedCache() {
+		Cache<String, String> cache = builder.recordStats().build();
+		cache.put("a", "1");
+
+		cache.get("a");
+		cache.get("missing");
+
+		assertThat(cache.stats()).isEqualTo(new CacheStats(1, 1, 0));
+	}
+
+	@Test
+	void withoutRecordStatsEveryCountIsZero() {
+		Cache<String, String> cache = builder.maximumSize(1).build();
+		cache.put("a", "1");
+		cache.put("b", "2");
+
+		cache.get("a");
+		cache.get("b");
+
+		assertThat(cache.stats()).isEqualTo(new CacheStats(0, 0, 0));
+	}
+
+	@Test
+	void cachesFromTheSameBuilderCountSeparately() {
+		builder.recordStats();
+		Cache<String, String> first = builder.build();
+		Cache<String, String> second = builder.build();
+
+		first.get("missing");
+
+		assertThat(first.stats().missCount()).isEqualTo(1);
+		assertThat(second.stats().missCount()).isZero();
 	}
 
 }

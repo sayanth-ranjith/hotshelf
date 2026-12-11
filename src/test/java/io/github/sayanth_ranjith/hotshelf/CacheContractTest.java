@@ -3,6 +3,7 @@ package io.github.sayanth_ranjith.hotshelf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -129,6 +130,13 @@ public abstract class CacheContractTest {
 		cache.put("a", "2");
 
 		assertThat(cache.get("a")).contains("2");
+	}
+
+	// --- stats ---
+
+	@Test
+	void statsAreAvailableOnANewCache() {
+		assertThat(cache.stats()).isEqualTo(new CacheStats(0, 0, 0));
 	}
 
 	// --- nulls are rejected (ADR-002) ---

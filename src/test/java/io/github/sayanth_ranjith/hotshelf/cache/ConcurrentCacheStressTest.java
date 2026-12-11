@@ -7,6 +7,8 @@ import io.github.sayanth_ranjith.hotshelf.Hotshelf;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicy;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyFactory;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
+import io.github.sayanth_ranjith.hotshelf.stats.StatsCounter;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.IntConsumer;
 
 /**
@@ -76,6 +79,34 @@ class ConcurrentCacheStressTest {
 		});
 
 		assertThat(cache.size()).isEqualTo(THREADS * OPERATIONS);
+	}
+
+	@Test
+	void statsAreExact() throws Exception {
+		// The TTL is short enough that entries leave both by expiring and by being evicted for size.
+		AtomicLong clock = new AtomicLong();
+		Cache<Integer, Integer> cache = new ConcurrentCache<>(
+				new LocalCache<>(MAXIMUM_SIZE, EvictionPolicyFactory.create(EvictionPolicyType.LRU), MAXIMUM_SIZE,
+						clock::incrementAndGet, StatsCounter.concurrent()));
+		LongAdder hits = new LongAdder();
+		LongAdder misses = new LongAdder();
+
+		runTogether(thread -> {
+			SplittableRandom random = new SplittableRandom(thread);
+			for (int i = 0; i < OPERATIONS; i++) {
+				int key = thread * OPERATIONS + i;
+				cache.put(key, i);
+				// Read back one of this thread's recent keys, which may be live, expired or already evicted.
+				int recentKey = key - random.nextInt(Math.min(i + 1, 50));
+				(cache.get(recentKey).isPresent() ? hits : misses).increment();
+			}
+		});
+
+		CacheStats stats = cache.stats();
+		assertThat(stats.hitCount()).isEqualTo(hits.sum());
+		assertThat(stats.missCount()).isEqualTo(misses.sum());
+		// Every key is put once and never removed by the caller, so a key that is gone was evicted.
+		assertThat(stats.evictionCount()).isEqualTo((long) THREADS * OPERATIONS - cache.size());
 	}
 
 	/** Runs {@code task} on {@link #THREADS} threads that all start at the same moment. Rethrows any failure. */

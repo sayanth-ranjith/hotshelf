@@ -9,6 +9,7 @@ import io.github.sayanth_ranjith.hotshelf.HotshelfBuilder;
 import io.github.sayanth_ranjith.hotshelf.eviction.EvictionPolicyType;
 import io.github.sayanth_ranjith.hotshelf.expiry.FakeTicker;
 import io.github.sayanth_ranjith.hotshelf.expiry.Ticker;
+import io.github.sayanth_ranjith.hotshelf.stats.CacheStats;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -32,8 +33,9 @@ import java.util.Optional;
  * <li>{@code LruEvictionPolicy.recordAccess} - watch the key move to the end of the {@code order} map</li>
  * </ul>
  * Section 8 covers the {@link Ticker} that TTL reads time through, and section 9 shows TTL through the builder.
+ * Section 10 shows stats.
  * Thread safety (04) has its own tests: start with {@code LocalCacheRaceTest}, then {@code ConcurrentCacheTest}.
- * Not covered yet because it isn't built: stats (05) and {@code get(key, loader)} (06).
+ * Not covered yet because it isn't built: {@code get(key, loader)} (06).
  */
 @DisplayName("hotshelf feature tour")
 class FeatureTourTest {
@@ -411,7 +413,7 @@ class FeatureTourTest {
 				this.cache = cache;
 			}
 
-			/** Cache-aside read. Until iteration 05 adds stats, the service counts hits and misses itself. */
+			/** Cache-aside read. Counts hits and misses by hand; section 10 lets the cache do it. */
 			Optional<Product> find(String sku) {
 				Optional<Product> cached = cache.get(sku);
 				if (cached.isPresent()) {
@@ -629,6 +631,52 @@ class FeatureTourTest {
 			ticker.advance(Duration.ofMinutes(10)); // TTL limit: "b" and "c" are now too old
 			assertThat(cache.get("b")).isEmpty();
 			assertThat(cache.get("c")).isEmpty();
+		}
+
+	}
+
+	@Nested
+	@DisplayName("10. Stats: is this cache earning its memory?")
+	class Stats {
+
+		@Test
+		@DisplayName("recordStats(): hits, misses, evictions and the hit rate")
+		void countsAndHitRate() {
+			FakeTicker ticker = new FakeTicker();
+			Cache<String, String> cache = Hotshelf.<String, String>builder()
+					.maximumSize(2)
+					.expireAfterWrite(Duration.ofMinutes(10))
+					.ticker(ticker)
+					.recordStats()
+					.build();
+			cache.put("a", "1");
+			cache.put("b", "2");
+			cache.put("c", "3"); // full: "a" is evicted
+
+			cache.get("a"); // miss
+			cache.get("b"); // hit
+			cache.get("c"); // hit
+			ticker.advance(Duration.ofMinutes(10));
+			cache.get("b"); // expired: a miss, and also an eviction
+
+			CacheStats stats = cache.stats();
+			assertThat(stats).isEqualTo(new CacheStats(2, 2, 2));
+			assertThat(stats.hitRate()).isEqualTo(0.5);
+		}
+
+		@Test
+		@DisplayName("a snapshot never changes, so two of them measure an interval")
+		void statsOverAnInterval() {
+			Cache<String, String> cache = Hotshelf.<String, String>builder().recordStats().build();
+			cache.get("a"); // cold start: a miss
+			cache.put("a", "1");
+
+			CacheStats afterWarmUp = cache.stats();
+			cache.get("a");
+			cache.get("a");
+
+			assertThat(cache.stats().hitRate()).isLessThan(1.0); // all time, including the cold start
+			assertThat(cache.stats().minus(afterWarmUp).hitRate()).isEqualTo(1.0); // since warm-up only
 		}
 
 	}
