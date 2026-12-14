@@ -2,9 +2,14 @@ package io.github.sayanth_ranjith.hotshelf;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 
 /**
  * The behaviour every {@link Cache} must have. Each implementation gets a subclass that only supplies
@@ -131,7 +136,74 @@ public abstract class CacheContractTest {
 		assertThat(cache.get("a")).contains("2");
 	}
 
+	// --- get(key, loader): read-through ---
+
+	@Test
+	void loadingGetOnHitDoesNotCallLoader() {
+		cache.put("k", "cached");
+		CountingLoader loader = new CountingLoader("loaded");
+
+		assertThat(cache.get("k", loader)).isEqualTo("cached");
+		assertThat(loader.calls()).isZero();
+	}
+
+	@Test
+	void loadingGetOnMissCallsLoaderOnceWithTheKeyAndStoresTheResult() {
+		List<String> keysSeen = new ArrayList<>();
+
+		String value = cache.get("k", key -> {
+			keysSeen.add(key);
+			return "loaded";
+		});
+
+		assertThat(value).isEqualTo("loaded");
+		assertThat(keysSeen).containsExactly("k");
+		assertThat(cache.get("k")).contains("loaded");
+		assertThat(cache.size()).isEqualTo(1);
+	}
+
+	@Test
+	void secondLoadingGetIsAHit() {
+		CountingLoader loader = new CountingLoader("loaded");
+
+		cache.get("k", loader);
+		String second = cache.get("k", loader);
+
+		assertThat(second).isEqualTo("loaded");
+		assertThat(loader.calls()).isEqualTo(1);
+	}
+
+	@Test
+	void loaderReturningNullThrowsAndStoresNothing() {
+		assertThatNullPointerException().isThrownBy(() -> cache.get("k", key -> null));
+
+		assertThat(cache.get("k")).isEmpty();
+		assertThat(cache.size()).isZero();
+	}
+
+	@Test
+	void loaderExceptionReachesTheCallerAndStoresNothing() {
+		IllegalStateException failure = new IllegalStateException("database is down");
+
+		assertThatThrownBy(() -> cache.get("k", key -> {
+			throw failure;
+		})).isSameAs(failure);
+
+		assertThat(cache.get("k")).isEmpty();
+		assertThat(cache.size()).isZero();
+	}
+
 	// --- nulls are rejected (ADR-002) ---
+
+	@Test
+	void loadingGetRejectsNullKey() {
+		assertThatNullPointerException().isThrownBy(() -> cache.get(null, key -> "v")).withMessage("key");
+	}
+
+	@Test
+	void loadingGetRejectsNullLoader() {
+		assertThatNullPointerException().isThrownBy(() -> cache.get("k", null)).withMessage("loader");
+	}
 
 	@Test
 	void getRejectsNullKey() {
@@ -160,6 +232,28 @@ public abstract class CacheContractTest {
 	@Test
 	void removeRejectsNullKey() {
 		assertThatNullPointerException().isThrownBy(() -> cache.remove(null)).withMessage("key");
+	}
+
+	/** A loader that returns a fixed value and counts how often it was called. */
+	private static final class CountingLoader implements Function<String, String> {
+
+		private final String value;
+		private int calls;
+
+		CountingLoader(String value) {
+			this.value = value;
+		}
+
+		@Override
+		public String apply(String key) {
+			calls++;
+			return value;
+		}
+
+		int calls() {
+			return calls;
+		}
+
 	}
 
 }
