@@ -204,3 +204,22 @@ makes it too, which keeps them substitutable (LSP). An exact count arrives with 
 
 **Consequences.** A clamped TTL behaves exactly like no TTL, including skipping the ticker read on `get`. The expiry
 check `now - writeTime >= ttl` subtracts instead of adding, so `Long.MAX_VALUE` can never overflow it.
+
+---
+
+## ADR-012: Statistics move to after the v1 release
+**Status:** Accepted (before iteration 06)
+
+**Context.** Iteration 05 (statistics) was next in the plan. Nothing in iterations 06 or 07 needs stats to exist,
+and the loading cache follows straight on from iteration 04's locking.
+
+**Decision.** Build the loading cache (06) and the v1 release (07) first, then statistics. Iteration 05 keeps its
+number and its plan, so links and the existing step guide stay valid. `CacheStats` leaves the v1 public API and the
+README's v1 sample.
+
+**Rejected.** *Renumber the iterations so the numbers match the build order.* It touches every link and doc for no
+gain in understanding.
+
+**Consequences.** v0.1.0 ships without `stats()` and `recordStats()`. Adding `stats()` to `Cache` later is a change to
+a `0.x` API, which semantic versioning allows. When stats arrive, a load through `get(key, loader)` counts as a miss,
+so that item moved from iteration 06's definition of done to 05's.

@@ -1,5 +1,8 @@
 # Iteration 05: Statistics
 
+> **Status: moved to after the v1 release** ([ADR-012](../decisions.md)). It keeps the number 05, but it is built
+> after iteration 07. Step-by-step plan: [05-statistics-steps.md](05-statistics-steps.md).
+
 ## Goal
 Optionally record hits, misses and evictions, and expose them as a consistent snapshot.
 
@@ -46,6 +49,7 @@ Decide which, and document it.
 - [ ] `hitRate()` is 1.0 when there are no requests (Caffeine's convention, which avoids divide-by-zero). Document it.
 - [ ] Stats disabled → `stats()` returns all zeros, and no counter allocations happen per operation.
 - [ ] Counts are exact under the concurrent stress test from iteration 04.
+- [ ] A load through `get(key, loader)` (iteration 06) counts as a miss.
 
 ## Pitfalls
 - Counting a `put` as a hit or miss. Only reads count.

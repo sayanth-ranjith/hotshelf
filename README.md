@@ -48,7 +48,6 @@ Cache<String, User> users = Hotshelf.<String, User>builder()
         .maximumSize(10_000)
         .expireAfterWrite(Duration.ofMinutes(10))
         .evictionPolicy(EvictionPolicy.LRU)
-        .recordStats()
         .build();
 
 users.put("42", user);
@@ -56,6 +55,15 @@ Optional<User> cached = users.get("42");
 
 // Load on miss: only one thread hits the DB for a missing key
 User u = users.get("42", id -> userRepository.findById(id));
+```
+
+Planned right after v1 (statistics were moved out of v1):
+
+```java
+Cache<String, User> users = Hotshelf.<String, User>builder()
+        .maximumSize(10_000)
+        .recordStats()
+        .build();
 
 CacheStats stats = users.stats();   // hits, misses, hitRate, evictions
 ```
@@ -75,11 +83,11 @@ CacheStats stats = users.stats();   // hits, misses, hitRate, evictions
 - [x] **TTL expiry** (`expireAfterWrite`), lazy on read
 - [x] **Thread safety** with a lock-based decorator (and why a read/write lock doesn't help LRU, see [ADR-003](docs/decisions.md))
 - [ ] **Loading cache**: `get(key, loader)` with stampede protection
-- [ ] **Stats**: hits, misses, hit rate, evictions
 - [x] Fluent **builder**
 - [ ] JUnit 5 test suite
 
 ### v2: Smarter eviction
+- [ ] **Stats**: hits, misses, hit rate, evictions (moved from v1, see [ADR-012](docs/decisions.md))
 - [ ] LFU and FIFO policies behind an `EvictionPolicy` interface
 - [ ] Background expiry sweeper
 - [ ] Eviction listeners
