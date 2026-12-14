@@ -5,6 +5,7 @@ import io.github.sayanth_ranjith.hotshelf.Cache;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 
 /**
  * Decorator that makes any {@link Cache} safe to share between threads by running every call under one exclusive lock.
@@ -31,6 +32,21 @@ public final class ConcurrentCache<K, V> implements Cache<K, V> {
 		lock.lock();
 		try {
 			return delegate.get(key);
+		}
+		finally {
+			lock.unlock();
+		}
+	}
+
+	/**
+	 * Loads under the lock, so concurrent misses can't load the same key twice. The price: while one loader runs,
+	 * every other call on this cache waits, whatever its key.
+	 */
+	@Override
+	public V get(K key, Function<? super K, ? extends V> loader) {
+		lock.lock();
+		try {
+			return delegate.get(key, loader);
 		}
 		finally {
 			lock.unlock();

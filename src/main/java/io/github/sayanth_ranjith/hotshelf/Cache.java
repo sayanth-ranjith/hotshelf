@@ -1,6 +1,7 @@
 package io.github.sayanth_ranjith.hotshelf;
 
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * A key-value cache: a fast, possibly incomplete copy of data that lives somewhere slower.
@@ -23,6 +24,21 @@ public interface Cache<K, V> {
 	 * @throws NullPointerException if {@code key} is {@code null}
 	 */
 	Optional<V> get(K key);
+
+	/**
+	 * Returns the value stored for {@code key}, loading it on a miss (read-through).
+	 * <p>
+	 * On a hit, {@code loader} is not called. On a miss, {@code loader} is called with {@code key}, and its result is
+	 * stored, exactly as {@link #put} would, and returned. Storing it may evict another entry.
+	 * <p>
+	 * If {@code loader} throws, the exception reaches the caller unchanged and nothing is stored.
+	 *
+	 * @param loader computes the value for a missing key, usually by reading it from the slower source
+	 * @return the cached or newly loaded value, never {@code null}
+	 * @throws NullPointerException if {@code key} or {@code loader} is {@code null}, or if {@code loader} returns
+	 *         {@code null} (nothing is stored then)
+	 */
+	V get(K key, Function<? super K, ? extends V> loader);
 
 	/**
 	 * Stores {@code value} for {@code key}, replacing any value already stored for that key.

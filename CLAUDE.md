@@ -67,8 +67,9 @@ example `Cache` bean in the test-only `demo.DemoApplication` exist. Check `git l
 - Thread safety is a `ConcurrentCache` **Decorator** around the single-threaded cache, holding one `ReentrantLock` (04).
   A read/write lock is deliberately not used, because an LRU `get` mutates the list (ADR-003).
   Segmented locking comes in v2 (iteration 11).
-- Stats use a **Null Object** recorder when stats are disabled, and `CacheStats` is an immutable snapshot (05).
 - `get(key, loader)` does single-flight loading to prevent stampedes (06).
+- Stats use a **Null Object** recorder when stats are disabled, and `CacheStats` is an immutable snapshot (05).
+  Iteration 05 was moved to just after the v1 release (ADR-012); it keeps its number.
 - v3 adapts hotshelf to Spring's `CacheManager` so `@Cacheable` works. v4 adds an L1 + Redis L2 layer.
 
 ## Code conventions

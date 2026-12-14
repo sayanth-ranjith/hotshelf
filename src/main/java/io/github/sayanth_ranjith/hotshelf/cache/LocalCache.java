@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Single-threaded {@link Cache} backed by a {@link HashMap}, optionally bounded. Not thread-safe: wrap it in a
@@ -74,6 +75,18 @@ public final class LocalCache<K, V> implements Cache<K, V> {
 		}
 		policy.recordAccess(key);
 		return Optional.of(entry.value());
+	}
+
+	@Override
+	public V get(K key, Function<? super K, ? extends V> loader) {
+		Objects.requireNonNull(loader, "loader");
+		Optional<V> cached = get(key);
+		if (cached.isPresent()) {
+			return cached.get();
+		}
+		V value = Objects.requireNonNull(loader.apply(key), "loader returned null");
+		put(key, value);
+		return value;
 	}
 
 	@Override

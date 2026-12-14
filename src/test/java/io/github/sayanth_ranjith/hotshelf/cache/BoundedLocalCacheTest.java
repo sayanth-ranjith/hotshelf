@@ -60,6 +60,20 @@ class BoundedLocalCacheTest {
 	}
 
 	@Test
+	void aLoadIsAPutSoItCanEvict() {
+		cache.put("a", "1");
+		cache.put("b", "2");
+		cache.put("c", "3");
+
+		cache.get("d", key -> "4");
+
+		assertThat(policy.calls()).endsWith("removal:a", "insert:d");
+		assertThat(cache.get("a")).isEmpty();
+		assertThat(cache.get("d")).contains("4");
+		assertThat(cache.size()).isEqualTo(3);
+	}
+
+	@Test
 	void maximumSizeOfOneKeepsOnlyTheLatestKey() {
 		LocalCache<String, String> single = new LocalCache<>(1, new InsertionOrderPolicy<>());
 

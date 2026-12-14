@@ -48,7 +48,6 @@ User u = users.get("42", id -> userRepository.findById(id));
 - [ ] 50 threads + start latch + a loader that sleeps briefly and counts invocations → count == 1, all threads get the same value.
 - [ ] Two different keys load concurrently. One slow key doesn't block the other.
 - [ ] Loader exception → every waiter sees it, nothing is cached, and the next call retries.
-- [ ] Stats: a load counts as a miss.
 
 ## Pitfalls
 - Forgetting to remove the in-flight entry when the loader throws, so the key is "loading" forever. Use `finally`.

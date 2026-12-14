@@ -12,14 +12,16 @@ working and tested, with one new concept added.
 | 02 | [Bounded size and LRU eviction](iterations/02-lru-eviction.md) | Why caches must forget; O(1) LRU with HashMap + doubly linked list | **Strategy**, **Builder**, OCP |
 | 03 | [TTL expiry](iterations/03-ttl-expiry.md) | Staleness, lazy expiry, testable time | DIP (`Ticker`), SRP |
 | 04 | [Thread safety](iterations/04-thread-safety.md) | Race conditions, locks, why an LRU *read* is a *write* | **Decorator**, SRP |
-| 05 | [Statistics](iterations/05-statistics.md) | Hit rate, eviction count, measuring a cache | **Null Object**, immutable value object, DIP |
 | 06 | [Loading cache and stampede protection](iterations/06-loading-cache.md) | Cache-aside, thundering herd, single-flight | Single-flight, functional interfaces |
 | 07 | [v1 release](iterations/07-v1-release.md) | Benchmarking with JMH, API review, versioning | Facade, API minimalism |
+
+Statistics (iteration 05) was moved out of v1 and is now the first thing done after the release (ADR-012). It keeps its number.
 
 ## v2: Smarter eviction (outline)
 
 | # | Iteration | Ideas |
 |---|---|---|
+| 05 | [Statistics](iterations/05-statistics.md) (moved from v1, ADR-012) | Hit rate, eviction count, measuring a cache. **Null Object**, immutable value object, DIP. Also counts loads from iteration 06 as misses. |
 | 08 | FIFO and LFU policies | New `EvictionPolicy` implementations. This tests whether the iteration 02 design really is open for extension (OCP). O(1) LFU with frequency buckets. |
 | 09 | Removal listeners | **Observer** pattern. `RemovalCause` enum (EXPLICIT, REPLACED, SIZE, EXPIRED). Calling listeners *outside* the lock. |
 | 10 | Background expiry sweeper | `ScheduledExecutorService`, daemon threads, lifecycle (`AutoCloseable`), lazy vs active expiry trade-offs |

@@ -1,6 +1,7 @@
 package io.github.sayanth_ranjith.hotshelf.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import io.github.sayanth_ranjith.hotshelf.Cache;
@@ -22,6 +23,7 @@ class ConcurrentCacheTest extends CacheContractTest {
 	private enum Operation {
 
 		GET(cache -> cache.get("a")),
+		GET_LOADING(cache -> cache.get("a", key -> "loaded")),
 		PUT(cache -> cache.put("c", "3")),
 		REMOVE(cache -> cache.remove("a")),
 		CLEAR(Cache::clear),
@@ -73,6 +75,9 @@ class ConcurrentCacheTest extends CacheContractTest {
 		assertThatNullPointerException().isThrownBy(() -> cache.get(null));
 		assertThatNullPointerException().isThrownBy(() -> cache.put("k", null));
 		assertThatNullPointerException().isThrownBy(() -> cache.remove(null));
+		assertThatIllegalStateException().isThrownBy(() -> cache.get("k", key -> {
+			throw new IllegalStateException("loader failed");
+		}));
 
 		// Must be another thread: the lock is reentrant, so this one could get in even if the lock had leaked.
 		assertThat(CompletableFuture.supplyAsync(cache::size).get(10, TimeUnit.SECONDS)).isZero();

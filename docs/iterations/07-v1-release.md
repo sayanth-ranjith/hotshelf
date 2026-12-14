@@ -13,7 +13,7 @@ Measure, polish and tag **v0.1.0**. The README's planned API works exactly as wr
 **In**
 - `hotshelf-benchmarks` module (JMH) comparing hotshelf vs `ConcurrentHashMap` (no eviction, the upper bound) vs Caffeine,
   with 1, 4 and 8 threads, for read-heavy and mixed workloads.
-- Public API audit: only `Cache`, `CacheStats`, `Hotshelf`, `HotshelfBuilder`, `EvictionPolicyType` (and `Ticker` if exposed)
+- Public API audit: only `Cache`, `Hotshelf`, `HotshelfBuilder`, `EvictionPolicyType` (and `Ticker` if exposed)
   are in the root API package. Everything else is in a concern package (`cache`, `eviction`, ...) or package-private.
 - Javadoc on every public type and method.
 - README: tick the v1 boxes, add a "Getting started" section and a benchmark results table.
@@ -26,7 +26,7 @@ Measure, polish and tag **v0.1.0**. The README's planned API works exactly as wr
 ## Design
 | Decision | Pattern / principle | Why |
 |---|---|---|
-| `Hotshelf` is the single entry point | **Facade** | One class to learn. The whole graph of `LocalCache`, the policy, the ticker, the stats and the decorator is assembled behind it. |
+| `Hotshelf` is the single entry point | **Facade** | One class to learn. The whole graph of `LocalCache`, the policy, the ticker and the decorator is assembled behind it. |
 | Benchmarks in a separate module | Separation of concerns | JMH dependencies never leak into the core artifact |
 | Minimal public surface | **Information hiding** | v2 can rewrite internals, such as segmented locking, without breaking users |
 
